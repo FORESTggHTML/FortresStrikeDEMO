@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>3D Шутер для телефона</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            touch-action: none;
+        }
+        
+        body {
+            overflow: hidden;
+            background-color: #000;
+            font-family: Arial, sans-serif;
+            color: white;
+        }
+        
+        #gameContainer {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        #ui {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+        
+        #score {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            font-size: 20px;
+            background-color: rgba(0,0,0,0.5);
+            padding: 5px 10px;
+            border-radius: 5px;
+        }
+        
+        #health {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            font-size: 20px;
+            background-color: rgba(0,0,0,0.5);
+            padding: 5px 10px;
+            border-radius: 5px;
+        }
+        
+        #joystickContainer {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            width: 120px;
+            height: 120px;
+            pointer-events: auto;
+        }
+        
+        #joystickBase {
+            width: 100%;
+            height: 100%;
+            background-color: rgba(255, 255, 255, 0.2);
+            border-radius: 50%;
+            position: relative;
+        }
+        
+        #joystick {
+            width: 60px;
+            height: 60px;
+            background-color: rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+        }
+        
+        #shootButton {
+            position: absolute;
+            bottom: 40px;
+            right: 40px;
+            width: 80px;
+            height: 80px;
+            background-color: rgba(255, 0, 0, 0.5);
+            border-radius: 50%;
+            pointer-events: auto;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            color: white;
+        }
+        
+        #startScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.8);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 20;
+        }
+        
+        #startButton {
+            padding: 15px 30px;
+            font-size: 24px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            margin-top: 20px;
+            cursor: pointer;
+        }
+        
+        #gameOverScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.8);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 20;
+        }
+        
+        #restartButton {
+            padding: 15px 30px;
+            font-size: 24px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            margin-top: 20px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <div id="ui">
+            <div id="score">Очки: 0</div>
+            <div id="health">Здоровье: 100</div>
+            
+            <div id="joystickContainer">
+                <div id="joystickBase">
+                    <div id="joystick"></div>
+                </div>
+            </div>
+            
+            <div id="shootButton">ОГОНЬ</div>
+        </div>
+        
+        <div id="startScreen">
+            <h1>3D ШУТЕР</h1>
+            <p>Управление:</p>
+            <p>• Джойстик слева - движение</p>
+            <p>• Кнопка справа - стрельба</p>
+            <p>• Поворот телефона - прицеливание</p>
+            <button id="startButton">НАЧАТЬ ИГРУ</button>
+        </div>
+        
+        <div id="gameOverScreen">
+            <h1>ИГРА ОКОНЧЕНА</h1>
+            <p id="finalScore">Очки: 0</p>
+            <button id="restartButton">ИГРАТЬ СНОВА</button>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        // Основные переменные игры
+        let scene, camera, renderer;
+        let player;
+        let enemies = [];
+        let bullets = [];
+        let score = 0;
+        let health = 100;
+        let gameActive = false;
+        let joystickActive = false;
+        let joystickPosition = { x: 0, y: 0 };
+        
+        // Элементы интерфейса
+        const scoreElement = document.getElementById('score');
+        const healthElement = document.getElementById('health');
+        const startScreen = document.getElementById('startScreen');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const finalScoreElement = document.getElementById('finalScore');
+        const startButton = document.getElementById('startButton');
+        const restartButton = document.getElementById('restartButton');
+        const shootButton = document.getElementById('shootButton');
+        const joystick = document.getElementById('joystick');
+        const joystickBase = document.getElementById('joystickBase');
+        
+        // Инициализация игры
+        function init() {
+            // Создание сцены
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x87CEEB);
+            
+            // Создание камеры
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 1.6, 5);
+            
+            // Создание рендерера
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            document.getElementById('gameContainer').appendChild(renderer.domElement);
+            
+            // Добавление освещения
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+            scene.add(ambientLight);
+            
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            directionalLight.position.set(10, 20, 5);
+            directionalLight.castShadow = true;
+            scene.add(directionalLight);
+            
+            // Создание пола
+            const floorGeometry = new THREE.PlaneGeometry(50, 50);
+            const floorMaterial = new THREE.MeshStandardMaterial({ color: 0x90EE90 });
+            const floor = new THREE.Mesh(floorGeometry, floorMaterial);
+            floor.rotation.x = -Math.PI / 2;
+            floor.receiveShadow = true;
+            scene.add(floor);
+            
+            // Создание игрока
+            const playerGeometry = new THREE.CapsuleGeometry(0.5, 1, 4, 8);
+            const playerMaterial = new THREE.MeshStandardMaterial({ color: 0x0000FF });
+            player = new THREE.Mesh(playerGeometry, playerMaterial);
+            player.position.set(0, 1, 0);
+            player.castShadow = true;
+            scene.add(player);
+            
+            // Создание препятствий
+            createObstacles();
+            
+            // Обработчики событий
+            window.addEventListener('resize', onWindowResize);
+            startButton.addEventListener('click', startGame);
+            restartButton.addEventListener('click', restartGame);
+            shootButton.addEventListener('touchstart', shoot);
+            
+            // Обработчики джойстика
+            setupJoystick();
+            
+            // Запуск игрового цикла
+            animate();
+        }
+        
+        // Создание препятствий
+        function createObstacles() {
+            const obstacleGeometry = new THREE.BoxGeometry(2, 2, 2);
+            const obstacleMaterial = new THREE.MeshStandardMaterial({ color: 0x8B4513 });
+            
+            for (let i = 0; i < 10; i++) {
+                const obstacle = new THREE.Mesh(obstacleGeometry, obstacleMaterial);
+                obstacle.position.set(
+                    Math.random() * 40 - 20,
+                    1,
+                    Math.random() * 40 - 20
+                );
+                obstacle.castShadow = true;
+                obstacle.receiveShadow = true;
+                scene.add(obstacle);
+            }
+        }
+        
+        // Настройка джойстика
+        function setupJoystick() {
+            let touchId = null;
+            
+            joystickBase.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                if (touchId === null) {
+                    touchId = e.changedTouches[0].identifier;
+                    joystickActive = true;
+                }
+            });
+            
+            document.addEventListener('touchmove', (e) => {
+                if (!joystickActive) return;
+                
+                for (let i = 0; i < e.changedTouches.length; i++) {
+                    const touch = e.changedTouches[i];
+                    if (touch.identifier === touchId) {
+                        const rect = joystickBase.getBoundingClientRect();
+                        const centerX = rect.left + rect.width / 2;
+                        const centerY = rect.top + rect.height / 2;
+                        
+                        let deltaX = touch.clientX - centerX;
+                        let deltaY = touch.clientY - centerY;
+                        
+                        // Ограничение движения джойстика
+                        const distance = Math.sqrt(deltaX * deltaY + deltaY * deltaY);
+                        const maxDistance = rect.width / 2;
+                        
+                        if (distance > maxDistance) {
+                            deltaX = (deltaX / distance) * maxDistance;
+                            deltaY = (deltaY / distance) * maxDistance;
+                        }
+                        
+                        // Обновление позиции джойстика
+                        joystick.style.transform = `translate(calc(-50% + ${deltaX}px), calc(-50% + ${deltaY}px))`;
+                        
+                        // Нормализация значений для движения
+                        joystickPosition.x = deltaX / maxDistance;
+                        joystickPosition.y = -deltaY / maxDistance;
+                        
+                        break;
+                    }
+                }
+            });
+            
+            document.addEventListener('touchend', (e) => {
+                for (let i = 0; i < e.changedTouches.length; i++) {
+                    const touch = e.changedTouches[i];
+                    if (touch.identifier === touchId) {
+                        joystickActive = false;
+                        touchId = null;
+                        joystick.style.transform = 'translate(-50%, -50%)';
+                        joystickPosition.x = 0;
+                        joystickPosition.y = 0;
+                        break;
+                    }
+                }
+            });
+        }
+        
+        // Стрельба
+        function shoot() {
+            if (!gameActive) return;
+            
+            const bulletGeometry = new THREE.SphereGeometry(0.1, 8, 8);
+            const bulletMaterial = new THREE.MeshBasicMaterial({ color: 0xFFFF00 });
+            const bullet = new THREE.Mesh(bulletGeometry, bulletMaterial);
+            
+            // Позиция пули перед игроком
+            bullet.position.copy(player.position);
+            bullet.position.y += 1;
+            
+            // Направление пули (вперед от игрока)
+            const direction = new THREE.Vector3(0, 0, -1);
+            bullet.userData.velocity = direction.multiplyScalar(0.5);
+            
+            scene.add(bullet);
+            bullets.push(bullet);
+        }
+        
+        // Создание врагов
+        function spawnEnemy() {
+            if (!gameActive) return;
+            
+            const enemyGeometry = new THREE.CapsuleGeometry(0.5, 1, 4, 8);
+            const enemyMaterial = new THREE.MeshStandardMaterial({ color: 0xFF0000 });
+            const enemy = new THREE.Mesh(enemyGeometry, enemyMaterial);
+            
+            // Позиция врага на краю карты
+            const angle = Math.random() * Math.PI * 2;
+            const radius = 20;
+            enemy.position.set(
+                Math.cos(angle) * radius,
+                1,
+                Math.sin(angle) * radius
+            );
+            
+            enemy.castShadow = true;
+            scene.add(enemy);
+            enemies.push(enemy);
+        }
+        
+        // Обновление игры
+        function update() {
+            if (!gameActive) return;
+            
+            // Движение игрока
+            if (joystickActive) {
+                player.position.x += joystickPosition.x * 0.2;
+                player.position.z += joystickPosition.y * 0.2;
+                
+                // Ограничение движения игрока
+                player.position.x = Math.max(-20, Math.min(20, player.position.x));
+                player.position.z = Math.max(-20, Math.min(20, player.position.z));
+            }
+            
+            // Обновление позиции камеры
+            camera.position.x = player.position.x;
+            camera.position.z = player.position.z + 5;
+            camera.lookAt(player.position.x, player.position.y + 1, player.position.z);
+            
+            // Обновление пуль
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                const bullet = bullets[i];
+                bullet.position.add(bullet.userData.velocity);
+                
+                // Удаление пуль, которые улетели далеко
+                if (bullet.position.distanceTo(player.position) > 30) {
+                    scene.remove(bullet);
+                    bullets.splice(i, 1);
+                }
+            }
+            
+            // Обновление врагов
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const enemy = enemies[i];
+                
+                // Движение врага к игроку
+                const direction = new THREE.Vector3();
+                direction.subVectors(player.position, enemy.position).normalize();
+                enemy.position.add(direction.multiplyScalar(0.03));
+                
+                // Проверка столкновения с игроком
+                if (enemy.position.distanceTo(player.position) < 1.5) {
+                    health -= 5;
+                    healthElement.textContent = `Здоровье: ${health}`;
+                    
+                    scene.remove(enemy);
+                    enemies.splice(i, 1);
+                    
+                    if (health <= 0) {
+                        gameOver();
+                    }
+                }
+                
+                // Проверка столкновения с пулями
+                for (let j = bullets.length - 1; j >= 0; j--) {
+                    const bullet = bullets[j];
+                    if (enemy.position.distanceTo(bullet.position) < 1) {
+                        // Уничтожение врага
+                        scene.remove(enemy);
+                        enemies.splice(i, 1);
+                        
+                        // Удаление пули
+                        scene.remove(bullet);
+                        bullets.splice(j, 1);
+                        
+                        // Увеличение счета
+                        score += 10;
+                        scoreElement.textContent = `Очки: ${score}`;
+                        
+                        break;
+                    }
+                }
+            }
+        }
+        
+        // Игровой цикл
+        function animate() {
+            requestAnimationFrame(animate);
+            update();
+            renderer.render(scene, camera);
+        }
+        
+        // Обработка изменения размера окна
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+        
+        // Начало игры
+        function startGame() {
+            startScreen.style.display = 'none';
+            gameActive = true;
+            score = 0;
+            health = 100;
+            scoreElement.textContent = `Очки: ${score}`;
+            healthElement.textContent = `Здоровье: ${health}`;
+            
+            // Запуск спавна врагов
+            setInterval(spawnEnemy, 2000);
+        }
+        
+        // Конец игры
+        function gameOver() {
+            gameActive = false;
+            finalScoreElement.textContent = `Очки: ${score}`;
+            gameOverScreen.style.display = 'flex';
+        }
+        
+        // Перезапуск игры
+        function restartGame() {
+            // Удаление всех врагов
+            for (const enemy of enemies) {
+                scene.remove(enemy);
+            }
+            enemies = [];
+            
+            // Удаление всех пуль
+            for (const bullet of bullets) {
+                scene.remove(bullet);
+            }
+            bullets = [];
+            
+            // Сброс позиции игрока
+            player.position.set(0, 1, 0);
+            
+            // Запуск игры заново
+            gameOverScreen.style.display = 'none';
+            startGame();
+        }
+        
+        // Запуск игры при загрузке страницы
+        window.onload = init;
+    </script>
+</body>
+</html>
